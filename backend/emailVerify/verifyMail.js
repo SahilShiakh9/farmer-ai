@@ -1,0 +1,58 @@
+import nodemailer from "nodemailer"
+import 'dotenv/config'
+import fs from "fs"
+import path from "path"
+import { fileURLToPath } from "url"
+import handlebars from "handlebars"
+
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = path.dirname(__filename)
+
+export const verifyMail = async (token, email) => {
+    return new Promise(async (resolve, reject) => {
+        try {
+            // Validate email credentials are configured
+            if (!process.env.MAIL_USER || !process.env.MAIL_PASS) {
+                console.error('❌ Email credentials not configured. Check MAIL_USER and MAIL_PASS in .env');
+                reject(new Error('Email service not configured'))
+                return
+            }
+
+            const emailTemplateSource = fs.readFileSync(
+                path.join(__dirname, "template.hbs"),
+                "utf-8"
+            )
+
+            const template = handlebars.compile(emailTemplateSource)
+            const htmlToSend = template({ token: encodeURIComponent(token) })
+
+            const transporter = nodemailer.createTransport({
+                service: 'gmail',
+                auth: {
+                    user: process.env.MAIL_USER,
+                    pass: process.env.MAIL_PASS
+                }
+            })
+
+            const mailConfigurations = {
+                from: process.env.MAIL_USER,
+                to: email,
+                subject: 'Email Verification - Verify Your Email Address',
+                html: htmlToSend,
+            }
+
+            transporter.sendMail(mailConfigurations, function (error, info) {
+                if (error) {
+                    console.error('❌ Verification email send failed:', error.message);
+                    reject(error)
+                } else {
+                    console.log('✅ Verification email sent successfully to:', email);
+                    resolve({ success: true, messageId: info.messageId })
+                }
+            })
+        } catch (error) {
+            console.error('❌ Email configuration error:', error.message);
+            reject(error)
+        }
+    })
+}
